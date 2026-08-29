@@ -2,7 +2,13 @@ import { join, resolve } from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin, type ViteDevServer } from "vite";
-import { designHandler, exportHandler, type StudioApi, studioPaths } from "../src/studio-server.ts";
+import {
+  designHandler,
+  exportHandler,
+  type StudioApi,
+  studioPaths,
+  uploadHandler,
+} from "../src/studio-server.ts";
 
 const SRC_DIR = resolve(import.meta.dirname, "src");
 const GOLDIE_ROOT = resolve(import.meta.dirname, "..");
@@ -24,11 +30,14 @@ const PATHS = studioPaths(CONFIG);
  *
  * Build: no publicDir, so studio/dist is just the app shell. `goldie studio`
  * serves it together with the app's out/web and the same API (see
- * src/studio-server.ts); that is what the npm package ships.
+ * src/studio-server.ts); that is what the npm package ships. A static
+ * deployment (GitHub Pages) sets STUDIO_BASE to the site's subpath, e.g.
+ * "/goldie/", and VITE_GOLDIE_STATIC=1 to drop the server-only controls.
  */
 export default defineConfig(({ command }) => ({
   plugins: [react(), tailwindcss(), goldieApi()],
   resolve: { alias: { "@": SRC_DIR } },
+  base: process.env.STUDIO_BASE ?? "/",
   publicDir: command === "build" ? false : PATHS.webDir,
   server: { port: 4321, open: true, fs: { allow: [GOLDIE_ROOT, PATHS.outDir] } },
 }));
@@ -38,10 +47,12 @@ function goldieApi(): Plugin {
   const api: StudioApi = { paths: PATHS, cli: ["bun", join(GOLDIE_ROOT, "src", "cli.ts")] };
   const design = designHandler(api);
   const exp = exportHandler(api);
+  const upload = uploadHandler(api);
   return {
     name: "goldie-api",
     configureServer(server: ViteDevServer) {
       server.middlewares.use("/api/design", design);
+      server.middlewares.use("/api/upload", upload);
       server.middlewares.use("/api/export", (req, res) => exp(req.url ?? "")(req, res));
     },
   };

@@ -39,6 +39,28 @@ export type ScreenshotScene = {
   secondScene?: string;
   /** Badge and image layers drawn over the background, under the device, in addition to theme.decorations. */
   decorations?: Decoration[];
+  /** Per-block copy styling; the studio's text panel writes it into the design sidecar. */
+  style?: SceneTextStyle;
+};
+
+/**
+ * Styling for one copy block. Every field is optional; a missing one keeps
+ * the theme's value (color, weight) or the layout's geometry (scale).
+ */
+export type BlockStyle = {
+  /** A CSS color; falls back to the theme's headline or subhead color. */
+  color?: string;
+  /** CSS font weight; falls back to the block's default (700 headline, 400 subhead). */
+  weight?: number;
+  italic?: boolean;
+  /** Font-size multiplier against the block's layout size; 1 is the default. */
+  scale?: number;
+};
+
+/** Per-block styling overrides for a scene's copy. */
+export type SceneTextStyle = {
+  headline?: BlockStyle;
+  subhead?: BlockStyle;
 };
 
 /**
@@ -253,6 +275,8 @@ export type DesignOverrides = {
 export type SceneCopy = {
   headline?: Record<string, string>;
   subhead?: Record<string, string>;
+  /** Per-block styling edited in the studio's text panel. */
+  style?: SceneTextStyle;
 };
 
 /** Path of the design sidecar for a config file. */
@@ -294,6 +318,12 @@ export function applyDesign(cfg: LoadedConfig, design: DesignOverrides): void {
       if (!isScreenshot(scene) || !copy) continue;
       if (copy.headline) scene.headline = { ...scene.headline, ...copy.headline };
       if (copy.subhead) scene.subhead = { ...scene.subhead, ...copy.subhead };
+      if (copy.style) {
+        scene.style = {
+          headline: { ...scene.style?.headline, ...copy.style.headline },
+          subhead: { ...scene.style?.subhead, ...copy.style.subhead },
+        };
+      }
     }
   }
   if (design.order) cfg.scenes = reorderScenes(cfg.scenes, design.order);

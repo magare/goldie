@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, ImagePlus, X } from "lucide-react";
 import { Reorder } from "motion/react";
 import type React from "react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -15,16 +15,19 @@ import {
   TYPE,
 } from "../../../src/layouts";
 import type {
+  BlockStyle,
   Decoration,
   Design,
   DesignScene,
   DeviceCaptures,
   DeviceEntry,
   SceneCopy,
+  SceneTextStyle,
   Theme,
 } from "../manifest";
 import { CHECKERBOARD, layoutOptions, TRANSPARENT } from "./DesignPanel";
 import { Select } from "./Sidebar";
+import { TextPanel } from "./TextPanel";
 import { Button } from "./ui/button";
 
 /** Tiles shown at once; the App Store product page shows this many before scrolling. */
@@ -75,6 +78,9 @@ export function Strip({
   screenOnly,
   sceneLayouts,
   onSceneLayout,
+  onUpload,
+  onStyle,
+  staticMode,
 }: {
   design: Design;
   captures: DeviceCaptures;
@@ -85,6 +91,10 @@ export function Strip({
   fontFamily: string;
   copy: Record<string, SceneCopy>;
   onCopy: (sceneId: string, field: "headline" | "subhead", text: string) => void;
+  /** Per-block copy styling overrides, written to goldie.design.json. */
+  onStyle: (sceneId: string, block: "headline" | "subhead", patch: BlockStyle) => void;
+  /** Static deployment: no upload affordances, scenes without captures stay empty. */
+  staticMode?: boolean;
   /** Screenshot scene ids in display order; empty means the config's order. */
   order: string[];
   onReorder: (order: string[]) => void;
@@ -95,6 +105,8 @@ export function Strip({
   screenOnly: boolean;
   sceneLayouts: Record<string, string>;
   onSceneLayout: (sceneId: string, key: string | undefined) => void;
+  /** Uploads an image as the scene's raw capture, then the manifest refreshes. */
+  onUpload: (sceneId: string, file: File) => Promise<void>;
 }) {
   const theme = design.theme;
   const scenes =
@@ -132,14 +144,17 @@ export function Strip({
   const headlineColor = dark ? "#FFFFFF" : theme.headlineColor;
   const subheadColor = dark ? "#D9E1EA" : theme.subheadColor;
 
-  const allShots = scenes.flatMap((scene) => {
-    const capture = captures.screenshots.find((s) => s.sceneId === scene.id);
-    return capture ? [{ scene, capture }] : [];
-  });
+  // Scenes without a capture stay in the strip as upload placeholders, so a
+  // screenshot can be added (or replaced, via the lightbox) per scene.
+  const allShots = scenes.map((scene) => ({
+    scene,
+    capture: captures.screenshots.find((s) => s.sceneId === scene.id),
+  }));
   // Apple's cap counts tiles, so a panorama scene uses two of the ten.
+  // A placeholder counts one: its layout only exists once it has a capture.
   let used = 0;
-  const shots = allShots.filter(({ scene }) => {
-    used += layoutOf(scene).layout.span;
+  const shots = allShots.filter(({ scene, capture }) => {
+    used += capture ? layoutOf(scene).layout.span : 1;
     return used <= MAX_SCREENSHOTS;
   });
   const dropped = allShots.length - shots.length;
@@ -166,6 +181,10 @@ export function Strip({
     scene: (editable: boolean) => ReactNode;
     /** Set on screenshot tiles, which can be dragged into a new order. */
     sceneId?: string;
+    /** Set on placeholder tiles: clicking uploads a capture for this scene. */
+    uploadScene?: string;
+    /** Set on captured screenshot tiles: replaces the raw capture (lightbox control). */
+    onReplace?: (file: File) => void;
     /** The lightbox's per-scene layout override control (screenshots only). */
     layout?: {
       value: string | undefined;
@@ -187,6 +206,18 @@ export function Strip({
     });
   }
   for (const { scene, capture } of shots) {
+    if (!capture) {
+      entries.push({
+        key: scene.id,
+        width: tileSpec.screenshot.width,
+        height: tileSpec.screenshot.height,
+        bad: false,
+        editable: false,
+        uploadScene: staticMode ? undefined : scene.id,
+        scene: () => <CapturePlaceholder staticMode={staticMode} />,
+      });
+      continue;
+    }
     const { layout: spec, secondScene } = layoutOf(scene);
     const second = secondScene
       ? captures.screenshots.find((s) => s.sceneId === secondScene)
@@ -205,6 +236,10 @@ export function Strip({
         editable: true,
         // Only the first slice drags; the second follows it.
         sceneId: slice === 0 ? scene.id : undefined,
+        onReplace:
+          slice === 0 && !staticMode
+            ? (file: File) => void onUpload(scene.id, file)
+            : undefined,
         layout: layoutControl,
         scene: (editable) => (
           <ScreenshotScene
@@ -223,6 +258,7 @@ export function Strip({
             captureUrl={capture.url}
             secondCaptureUrl={second?.url}
             secondSceneId={secondScene}
+            style={copy[scene.id]?.style}
             decorations={[...design.decorations, ...(scene.decorations ?? [])]}
             locale={locale}
             onEdit={editable ? (field, text) => onCopy(scene.id, field, text) : undefined}
@@ -251,6 +287,14 @@ export function Strip({
   // A pointer drag on a tile also produces a click when it ends; the click
   // is dropped while a drag is underway or just finished.
   const dragged = useRef(false);
+  // Placeholder tiles open the file picker instead of the lightbox; the
+  // picked file uploads to the scene that opened the picker.
+  const fileInput = useRef<HTMLInputElement | null>(null);
+  const picking = useRef<string | null>(null);
+  const pickUpload = (sceneId: string) => {
+    picking.current = sceneId;
+    fileInput.current?.click();
+  };
   // The scene being dragged, lifted with a slight scale. Driven through
   // `animate` rather than whileDrag, which can stay applied when the drop
   // coincides with the item's layout animation.
@@ -266,7 +310,9 @@ export function Strip({
         bad={entry.bad}
         badReason={entry.badReason}
         onOpen={() => {
-          if (!dragged.current) setOpen(i);
+          if (dragged.current) return;
+          if (entry.uploadScene) pickUpload(entry.uploadScene);
+          else setOpen(i);
         }}
         // Named only while the lightbox is closed: once open, the scene inside
         // it carries the name, and a duplicate would abort the transition.
@@ -321,6 +367,14 @@ export function Strip({
     const queue = [...ids];
     onReorder(scenes.map((s) => (visibleIds.includes(s.id) ? queue.shift()! : s.id)));
   };
+
+  // The open entry's scene, for the lightbox's text panel. A second slice
+  // carries no sceneId; its key ("id#2") names the scene.
+  const openEntry = open !== null ? entries[open] : undefined;
+  const panelSceneId = openEntry?.editable
+    ? (openEntry.sceneId ?? openEntry.key.split("#")[0])
+    : undefined;
+  const panelScene = panelSceneId ? design.scenes.find((s) => s.id === panelSceneId) : undefined;
 
   return (
     <div className="flex w-full flex-col gap-3">
@@ -389,6 +443,21 @@ export function Strip({
         </p>
       ) : null}
 
+      {staticMode ? null : (
+        <input
+          ref={fileInput}
+          type="file"
+          accept="image/png,image/jpeg,image/webp,image/heic,image/heif"
+          className="hidden"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            const sceneId = picking.current;
+            e.target.value = "";
+            if (file && sceneId) void onUpload(sceneId, file);
+          }}
+        />
+      )}
+
       {open !== null && entries[open] ? (
         <Lightbox
           entry={entries[open]}
@@ -403,6 +472,23 @@ export function Strip({
             setNamed(next);
             setOpenState(next);
           }}
+          textPanel={
+            panelSceneId && panelScene ? (
+              <TextPanel
+                sceneId={panelSceneId}
+                headline={
+                  copy[panelSceneId]?.headline?.[locale] ?? panelScene.headline[locale] ?? ""
+                }
+                subhead={
+                  copy[panelSceneId]?.subhead?.[locale] ?? panelScene.subhead?.[locale] ?? ""
+                }
+                defaults={{ headlineColor, subheadColor }}
+                style={copy[panelSceneId]?.style}
+                onCopy={(field, text) => onCopy(panelSceneId, field, text)}
+                onStyle={(block, patch) => onStyle(panelSceneId, block, patch)}
+              />
+            ) : undefined
+          }
         />
       ) : null}
     </div>
@@ -411,9 +497,10 @@ export function Strip({
 
 /**
  * Full-viewport view of one tile: the same composition, rendered as large as
- * the window allows at the spec's aspect ratio. Click outside, Escape, or the
- * close button dismiss it; arrow keys step between tiles. Keys typed into the
- * editable copy are left to the text.
+ * the window allows at the spec's aspect ratio, with the scene's text panel
+ * docked to its right when given. Click outside, Escape, or the close button
+ * dismiss it; arrow keys step between tiles. Keys typed into the editable
+ * copy or the panel's fields are left to the text.
  */
 function Lightbox({
   entry,
@@ -422,12 +509,15 @@ function Lightbox({
   count,
   onClose,
   onStep,
+  textPanel,
 }: {
   entry: {
     width: number;
     height: number;
     editable: boolean;
     scene: (editable: boolean) => ReactNode;
+    /** Replaces the tile's raw capture with an uploaded image. */
+    onReplace?: (file: File) => void;
     layout?: {
       value: string | undefined;
       /** The layout the scene gets with no override: the template's pick, or the theme layout. */
@@ -440,10 +530,19 @@ function Lightbox({
   count: number;
   onClose: () => void;
   onStep: (delta: number) => void;
+  /** The scene's text panel, docked right of the scene. */
+  textPanel?: ReactNode;
 }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLElement && e.target.isContentEditable) return;
+      if (
+        e.target instanceof HTMLElement &&
+        (e.target.isContentEditable ||
+          e.target instanceof HTMLTextAreaElement ||
+          e.target instanceof HTMLInputElement)
+      ) {
+        if (e.key !== "Escape") return;
+      }
       if (e.key === "Escape") onClose();
       else if (e.key === "ArrowLeft") onStep(-1);
       else if (e.key === "ArrowRight") onStep(1);
@@ -465,34 +564,70 @@ function Lightbox({
         if (e.key === "Escape" && e.target === e.currentTarget) onClose();
       }}
     >
-      <div
-        className="relative overflow-hidden rounded-2xl shadow-2xl ring-1 ring-white/10"
-        style={{
-          viewTransitionName: "lightbox-scene",
-          aspectRatio: `${entry.width} / ${entry.height}`,
-          maxWidth: "calc(100vw - 4rem)",
-          maxHeight: "calc(100vh - 6rem)",
-          width: `calc((100vh - 6rem) * ${entry.width / entry.height})`,
-        }}
-      >
-        {entry.scene(true)}
-      </div>
-      <div className="flex items-center gap-3 text-[11px] text-neutral-300">
-        {entry.layout ? (
-          <div className="dark w-44 text-foreground">
-            <Select
-              value={entry.layout.value ?? ""}
-              onChange={(v) => entry.layout?.onChange(v || undefined)}
-              options={[
-                [
-                  "",
-                  `Default (${layouts.find((l) => l.key === entry.layout?.defaultKey)?.label ?? entry.layout.defaultKey})`,
-                ],
-                ...layoutOptions(layouts),
-              ]}
-            />
+      <div className="flex min-h-0 items-center gap-6">
+        <div className="relative flex min-h-0 flex-col items-center gap-3">
+          <div
+            className="relative overflow-hidden rounded-2xl shadow-2xl ring-1 ring-white/10"
+            style={{
+              viewTransitionName: "lightbox-scene",
+              aspectRatio: `${entry.width} / ${entry.height}`,
+              maxWidth: "calc(100vw - 4rem)",
+              maxHeight: "calc(100vh - 6rem)",
+              width: `calc((100vh - 6rem) * ${entry.width / entry.height})`,
+            }}
+          >
+            {entry.scene(true)}
           </div>
-        ) : null}
+          <div className="flex items-center gap-3 text-[11px] text-neutral-300">
+            {entry.layout ? (
+              <div className="dark w-44 text-foreground">
+                <Select
+                  value={entry.layout.value ?? ""}
+                  onChange={(v) => entry.layout?.onChange(v || undefined)}
+                  options={[
+                    [
+                      "",
+                      `Default (${layouts.find((l) => l.key === entry.layout?.defaultKey)?.label ?? entry.layout.defaultKey})`,
+                    ],
+                    ...layoutOptions(layouts),
+                  ]}
+                />
+              </div>
+            ) : null}
+            {entry.onReplace ? (
+              <label className="cursor-pointer rounded-md border border-white/20 px-2.5 py-1.5 text-neutral-300 hover:bg-white/10 hover:text-neutral-100">
+                Replace screenshot
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/heic,image/heif"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    if (file) entry.onReplace?.(file);
+                  }}
+                />
+              </label>
+            ) : null}
+          </div>
+          {count > 1 ? (
+            <>
+              <PagerButton
+                side="left"
+                label="Previous"
+                disabled={index === 0}
+                onClick={() => onStep(-1)}
+              />
+              <PagerButton
+                side="right"
+                label="Next"
+                disabled={index === count - 1}
+                onClick={() => onStep(1)}
+              />
+            </>
+          ) : null}
+        </div>
+        {textPanel}
       </div>
 
       <Button
@@ -505,24 +640,6 @@ function Lightbox({
       >
         <X />
       </Button>
-      {count > 1 ? (
-        <>
-          <PagerButton
-            side="left"
-            label="Previous"
-            disabled={index === 0}
-            onClick={() => onStep(-1)}
-            inset
-          />
-          <PagerButton
-            side="right"
-            label="Next"
-            disabled={index === count - 1}
-            onClick={() => onStep(1)}
-            inset
-          />
-        </>
-      ) : null}
     </div>
   );
 }
@@ -533,23 +650,14 @@ function PagerButton({
   label,
   disabled,
   onClick,
-  inset = false,
 }: {
   side: "left" | "right";
   label: string;
   disabled: boolean;
   onClick: () => void;
-  /** Sit inside the edge instead of overhanging it (used in the lightbox). */
-  inset?: boolean;
 }) {
   const Icon = side === "left" ? ChevronLeft : ChevronRight;
-  const offset = inset
-    ? side === "left"
-      ? "left-4"
-      : "right-4"
-    : side === "left"
-      ? "-left-5"
-      : "-right-5";
+  const offset = side === "left" ? "-left-5" : "-right-5";
   return (
     <Button
       type="button"
@@ -617,6 +725,7 @@ function ScreenshotScene({
   captureUrl,
   secondCaptureUrl,
   secondSceneId,
+  style,
   decorations,
   locale,
   onEdit,
@@ -636,6 +745,8 @@ function ScreenshotScene({
   captureUrl: string;
   secondCaptureUrl: string | undefined;
   secondSceneId: string | undefined;
+  /** Per-block styling overrides, mirroring drawCopy in src/render.ts. */
+  style?: SceneTextStyle;
   decorations: Decoration[];
   locale: string;
   onEdit?: (field: "headline" | "subhead", text: string) => void;
@@ -681,10 +792,11 @@ function ScreenshotScene({
             <h1
               style={{
                 margin: 0,
-                color: headlineColor,
-                fontSize: `${TYPE.headlineSize * 100}cqw`,
+                color: style?.headline?.color ?? headlineColor,
+                fontSize: `${TYPE.headlineSize * (style?.headline?.scale ?? 1) * 100}cqw`,
                 lineHeight: TYPE.headlineLineHeight,
-                fontWeight: TYPE.headlineWeight,
+                fontWeight: style?.headline?.weight ?? TYPE.headlineWeight,
+                fontStyle: style?.headline?.italic ? "italic" : undefined,
                 letterSpacing: `${TYPE.headlineTracking * 100}cqw`,
               }}
               {...editable((text) => onEdit?.("headline", text), headline, "Headline")}
@@ -695,10 +807,11 @@ function ScreenshotScene({
               <p
                 style={{
                   margin: 0,
-                  color: subheadColor,
-                  fontSize: `${TYPE.subheadSize * 100}cqw`,
+                  color: style?.subhead?.color ?? subheadColor,
+                  fontSize: `${TYPE.subheadSize * (style?.subhead?.scale ?? 1) * 100}cqw`,
                   lineHeight: TYPE.subheadLineHeight,
-                  fontWeight: TYPE.subheadWeight,
+                  fontWeight: style?.subhead?.weight ?? TYPE.subheadWeight,
+                  fontStyle: style?.subhead?.italic ? "italic" : undefined,
                   minWidth: "30cqw",
                 }}
                 {...editable((text) => onEdit?.("subhead", text), subhead ?? "", "Subhead")}
@@ -780,7 +893,7 @@ function DeviceView({
       >
         {captureUrl ? (
           <img
-            src={`/${captureUrl}`}
+            src={captureUrl}
             alt=""
             draggable={false}
             style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
@@ -796,12 +909,29 @@ function DeviceView({
       </div>
       {frameUrl ? (
         <img
-          src={`/${frameUrl}`}
+          src={frameUrl}
           alt=""
           draggable={false}
           style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}
         />
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * A scene with no capture yet: a dashed slot. In the studio it uploads an
+ * image on click, which lands in out/raw where `goldie capture` would have
+ * written it; on a static deployment it is just a marker.
+ */
+function CapturePlaceholder({ staticMode }: { staticMode?: boolean }) {
+  return (
+    <div className="absolute inset-0 grid place-items-center bg-neutral-100 text-neutral-400 dark:bg-neutral-900 dark:text-neutral-500">
+      <div className="grid justify-items-center gap-1.5 p-6 text-center">
+        <ImagePlus aria-hidden />
+        <p className="text-[13px] font-medium">{staticMode ? "No capture" : "Add screenshot"}</p>
+        <p className="text-[11px]">{staticMode ? "Nothing recorded here yet" : "Click to upload an image"}</p>
+      </div>
     </div>
   );
 }
@@ -847,7 +977,7 @@ function Decorations({
           <img
             // biome-ignore lint/suspicious/noArrayIndexKey: static list from the config
             key={i}
-            src={`/${d.src}`}
+            src={d.src}
             alt=""
             draggable={false}
             style={{
@@ -908,7 +1038,7 @@ function PreviewScene({ segments }: { segments: Array<{ url: string; durationSec
     // Remounting on every advance restarts playback even with one clip.
     <video
       key={index}
-      src={`/${segment.url}`}
+      src={segment.url}
       autoPlay
       muted
       playsInline

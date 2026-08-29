@@ -10,11 +10,13 @@ import {
 } from "@napi-rs/canvas";
 import type { CaptureManifest } from "./capture.ts";
 import {
+  type BlockStyle,
   type Decoration,
   framePath,
   isPreview,
   type LoadedConfig,
   resolvedScenes,
+  type SceneTextStyle,
   type Theme,
 } from "./config.ts";
 import { exec, execOrThrow } from "./exec.ts";
@@ -82,10 +84,17 @@ export async function renderScreenshots(cfg: LoadedConfig, deviceKey: DeviceKey,
       }
 
       if (c.copy) {
-        drawCopy(ctx, c.copy, tile, cfg.theme, {
-          headline: pick(scene.headline, locale, scene.id, "headline"),
-          subhead: scene.subhead ? pick(scene.subhead, locale, scene.id, "subhead") : undefined,
-        });
+        drawCopy(
+          ctx,
+          c.copy,
+          tile,
+          cfg.theme,
+          {
+            headline: pick(scene.headline, locale, scene.id, "headline"),
+            subhead: scene.subhead ? pick(scene.subhead, locale, scene.id, "subhead") : undefined,
+          },
+          scene.style,
+        );
       }
 
       await drawDecorations(
@@ -151,19 +160,42 @@ async function writePng(
   return final;
 }
 
-/** The headline and subhead, top-anchored or bottom-anchored per the composition. */
+/**
+ * The headline and subhead, top-anchored or bottom-anchored per the
+ * composition. A scene's style overrides (color, weight, italic, size
+ * scale) layer onto the theme's and the layout's defaults, block by block.
+ */
 function drawCopy(
   ctx: SKRSContext2D,
   copy: NonNullable<Composition["copy"]>,
   tile: { width: number; height: number },
   theme: Theme,
   text: { headline: string; subhead?: string },
+  style?: SceneTextStyle,
 ) {
+  const block = (
+    size: number,
+    weight: number,
+    fallbackColor: string,
+    s?: BlockStyle,
+  ): { font: string; color: string } => ({
+    font: `${s?.italic ? "italic " : ""}${s?.weight ?? weight} ${
+      tile.width * size * (s?.scale ?? 1)
+    }px ${theme.fontFamily}`,
+    color: s?.color ?? fallbackColor,
+  });
+  const headline = block(
+    TYPE.headlineSize,
+    TYPE.headlineWeight,
+    theme.headlineColor,
+    style?.headline,
+  );
+  const subhead = block(TYPE.subheadSize, TYPE.subheadWeight, theme.subheadColor, style?.subhead);
   const blocks = [
     {
       text: text.headline,
-      font: `${TYPE.headlineWeight} ${tile.width * TYPE.headlineSize}px ${theme.fontFamily}`,
-      color: theme.headlineColor,
+      font: headline.font,
+      color: headline.color,
       lineHeight: TYPE.headlineLineHeight,
       letterSpacing: tile.width * TYPE.headlineTracking,
     },
@@ -171,8 +203,8 @@ function drawCopy(
       ? [
           {
             text: text.subhead,
-            font: `${TYPE.subheadWeight} ${tile.width * TYPE.subheadSize}px ${theme.fontFamily}`,
-            color: theme.subheadColor,
+            font: subhead.font,
+            color: subhead.color,
             lineHeight: TYPE.subheadLineHeight,
             letterSpacing: 0,
           },

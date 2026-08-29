@@ -1,10 +1,10 @@
 import { spawn } from "node:child_process";
 import { createReadStream, existsSync, statSync } from "node:fs";
-import { readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { dirname, extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { exec } from "./exec.ts";
+import { exec, execOrThrow } from "./exec.ts";
 
 /**
  * The studio's HTTP surface, shared by `goldie studio` (a static server over
@@ -71,6 +71,167 @@ function readBody(req: IncomingMessage): Promise<string> {
     req.on("data", (chunk) => (body += chunk));
     req.on("end", () => done(body));
   });
+}
+
+/** Binary-safe body read; readBody above corrupts image bytes. */
+function readBodyBuffer(req: IncomingMessage): Promise<Buffer> {
+  return new Promise((done) => {
+    const chunks: Buffer[] = [];
+    req.on("data", (chunk) => chunks.push(chunk));
+    req.on("end", () => done(Buffer.concat(chunks)));
+  });
+}
+
+/**
+ * Handles /api/upload. POST /api/upload?device=<key>&scene=<id> with the
+ * image bytes as the body drops the image in where `goldie capture` would:
+ * out/raw/<device>/<scene>.png, cover-fit to the device's native screenshot
+ * size, with the raw manifest upserted and store.json regenerated through
+ * the CLI - so the tile renders and an export picks the image up like any
+ * capture. The device key and scene id must exist in store.json, which also
+ * keeps the write path inside out/raw.
+ */
+export function uploadHandler({ paths, cli }: StudioApi): Handler {
+  // Serialized: two concurrent uploads would race on the CLI manifest run.
+  let queue: Promise<unknown> = Promise.resolve();
+
+  return (req, res) => {
+    if (req.method !== "POST") {
+      res.statusCode = 405;
+      res.end("POST only");
+      return;
+    }
+    const url = new URL(req.url ?? "/", "http://localhost");
+    const device = url.searchParams.get("device") ?? "";
+    const scene = url.searchParams.get("scene") ?? "";
+
+    readBodyBuffer(req).then(async (body) => {
+      let web: {
+        devices: Array<{ key: string; screenshot: { width: number; height: number } }>;
+        design: { scenes: Array<{ id: string }> };
+      };
+      try {
+        web = JSON.parse(await readFile(join(paths.webDir, "store.json"), "utf8"));
+      } catch {
+        res.statusCode = 500;
+        res.end("No out/web/store.json. Run: goldie manifest");
+        return;
+      }
+      const spec = web.devices.find((d) => d.key === device);
+      if (!spec) {
+        res.statusCode = 400;
+        res.end(`Unknown device "${device}".`);
+        return;
+      }
+      if (!web.design.scenes.some((s) => s.id === scene)) {
+        res.statusCode = 400;
+        res.end(`Unknown scene "${scene}".`);
+        return;
+      }
+      if (body.length === 0) {
+        res.statusCode = 400;
+        res.end("Empty upload.");
+        return;
+      }
+
+      res.writeHead(200, {
+        "Content-Type": "text/plain; charset=utf-8",
+        "Cache-Control": "no-store",
+      });
+      res.write(`$ upload ${scene} -> ${device}\n`);
+      const run = queue.then(async () => {
+        const rawDir = join(paths.outDir, "raw", device);
+        await mkdir(rawDir, { recursive: true });
+        const tmp = join(rawDir, `.upload-${Date.now()}.tmp`);
+        await writeFile(tmp, body);
+        try {
+          await normalizeScreenshot(tmp, join(rawDir, `${scene}.png`), spec.screenshot);
+        } finally {
+          await rm(tmp, { force: true });
+        }
+
+        let raw: CaptureManifestShape;
+        try {
+          raw = JSON.parse(await readFile(join(rawDir, "manifest.json"), "utf8"));
+        } catch {
+          raw = {
+            device,
+            udid: "uploaded",
+            capturedAt: new Date().toISOString(),
+            screenshots: [],
+            preview: null,
+          };
+        }
+        raw.screenshots = [
+          ...raw.screenshots.filter((s) => s.sceneId !== scene),
+          { sceneId: scene, file: join(rawDir, `${scene}.png`) },
+        ];
+        await writeFile(join(rawDir, "manifest.json"), `${JSON.stringify(raw, null, 2)}\n`);
+
+        res.write("$ goldie manifest\n");
+        await stream(cli[0]!, [...cli.slice(1), "manifest"], paths.configDir, res, {
+          GOLDIE_CONFIG: paths.configPath,
+        });
+        res.end("[done]");
+      });
+      // The chain survives a failure so later uploads still run; this
+      // response reports the error the export-style way.
+      queue = run.catch(() => {});
+      run.catch((err: unknown) => {
+        res.write(`[failed] ${err instanceof Error ? err.message : err}\n`);
+        res.end();
+      });
+    });
+  };
+}
+
+type CaptureManifestShape = {
+  device: string;
+  udid: string;
+  capturedAt: string;
+  screenshots: Array<{ sceneId: string; file: string }>;
+  preview: unknown;
+};
+
+/**
+ * Cover-fit an uploaded image to the device's native screenshot size with
+ * sips: resample until both axes cover (aspect kept), then center-crop to
+ * exact. Any screenshot a user has on hand - another device's, a photo -
+ * lands usable instead of being rejected for its size.
+ */
+async function normalizeScreenshot(
+  src: string,
+  target: string,
+  size: { width: number; height: number },
+) {
+  const probe = await execOrThrow("sips", ["-g", "pixelWidth", "-g", "pixelHeight", src]);
+  const w = Number(probe.stdout.match(/pixelWidth:\s*(\d+)/)?.[1]);
+  const h = Number(probe.stdout.match(/pixelHeight:\s*(\d+)/)?.[1]);
+  if (!w || !h) throw new Error("Could not read the uploaded image's size - is it an image?");
+
+  const staged = `${src}.staged.png`;
+  const scale = Math.max(size.width / w, size.height / h);
+  const args =
+    scale > 1
+      ? [
+          "-s",
+          "format",
+          "png",
+          "--resampleHeight",
+          String(Math.round(h * scale)),
+          src,
+          "--out",
+          staged,
+        ]
+      : ["-s", "format", "png", src, "--out", staged];
+  await execOrThrow("sips", args);
+  await execOrThrow("sips", [
+    "--cropToHeightWidth",
+    String(size.height),
+    String(size.width),
+    staged,
+  ]);
+  await rename(staged, target);
 }
 
 /** Handles /api/design. */
@@ -285,11 +446,13 @@ export function serveStudio(api: StudioApi, port = 4321): Promise<string> {
   }
   const design = designHandler(api);
   const exp = exportHandler(api);
+  const upload = uploadHandler(api);
 
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
     const path = url.pathname;
     if (path === "/api/design") return design(req, res);
+    if (path === "/api/upload") return upload(req, res);
     if (path.startsWith("/api/export")) return exp(path.slice("/api/export".length))(req, res);
 
     const file = fileIn(api.paths.webDir, path) ?? fileIn(STUDIO_DIST, path);

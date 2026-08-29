@@ -3,14 +3,17 @@ import { Sidebar } from "./components/Sidebar";
 import { Strip } from "./components/Strip";
 import { useHistory } from "./lib/useHistory";
 import {
+  type BlockStyle,
   type BundledFont,
   type Design,
   loadDesign,
   loadManifest,
   type SavedDesign,
   type SceneCopy,
+  STATIC_MODE,
   type StoreManifest,
   saveDesign,
+  uploadCapture,
 } from "./manifest";
 
 /** Sentinel for the config's own layout sequence, which the studio can show but not edit. */
@@ -31,9 +34,13 @@ export function App() {
       .catch((e: Error) => setError(e.message));
   }, []);
 
+  /** Re-fetches store.json after an upload, so the strip shows the new capture. */
+  const refresh = () =>
+    loadManifest().then((manifest) => setLoaded((prev) => (prev ? { ...prev, manifest } : prev)));
+
   if (error) return <Empty message={error} />;
   if (!loaded) return <Empty message="Loading…" />;
-  return <Loaded manifest={loaded.manifest} saved={loaded.design} />;
+  return <Loaded manifest={loaded.manifest} saved={loaded.design} onRefresh={refresh} />;
 }
 
 /**
@@ -50,7 +57,15 @@ export function App() {
  * the config when a stored value no longer applies (a device or frame
  * variant removed from the config, for instance).
  */
-function Loaded({ manifest, saved }: { manifest: StoreManifest; saved: SavedDesign }) {
+function Loaded({
+  manifest,
+  saved,
+  onRefresh,
+}: {
+  manifest: StoreManifest;
+  saved: SavedDesign;
+  onRefresh: () => Promise<void>;
+}) {
   const design = manifest.design;
   const view = loadView(manifest.app.name);
   const [device, setDevice] = useState(
@@ -119,6 +134,40 @@ function Loaded({ manifest, saved }: { manifest: StoreManifest; saved: SavedDesi
         },
       },
     }));
+  // Per-block copy styling (color, weight, italic, size) from the lightbox's
+  // text panel; patches merge into the scene's saved style.
+  const setSceneStyle = (sceneId: string, block: "headline" | "subhead", patch: BlockStyle) =>
+    set(`style:${sceneId}:${block}`, (prev) => ({
+      ...prev,
+      copy: {
+        ...prev.copy,
+        [sceneId]: {
+          ...prev.copy[sceneId],
+          style: {
+            ...prev.copy[sceneId]?.style,
+            [block]: { ...prev.copy[sceneId]?.style?.[block], ...patch },
+          },
+        },
+      },
+    }));
+
+  // Uploading a screenshot writes it in where `goldie capture` would, then
+  // re-reads the manifest so the strip composites the new capture. Errors
+  // surface in the same toast design saves use.
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const uploadScene = async (sceneId: string, file: File) => {
+    setUploading(true);
+    try {
+      await uploadCapture(device, sceneId, file);
+      await onRefresh();
+      setUploadError(null);
+    } catch (e) {
+      setUploadError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setUploading(false);
+    }
+  };
 
   useEffect(() => {
     storeView(manifest.app.name, { device, locale, dark });
@@ -127,10 +176,12 @@ function Loaded({ manifest, saved }: { manifest: StoreManifest; saved: SavedDesi
   // Write the design to disk once it has sat still for a moment; a drag on
   // the gradient picker fires many changes a second. Skips the initial mount
   // so opening the studio never creates the file by itself. An empty frame
-  // means the config's custom bezel art, which has nothing to save.
+  // means the config's custom bezel art, which has nothing to save. A static
+  // deployment has nothing to save to; edits stay in session.
   const [saveError, setSaveError] = useState<string | null>(null);
   const mounted = useRef(false);
   useEffect(() => {
+    if (STATIC_MODE) return;
     if (!mounted.current) {
       mounted.current = true;
       return;
@@ -194,6 +245,7 @@ function Loaded({ manifest, saved }: { manifest: StoreManifest; saved: SavedDesi
         onTemplate={setTemplate}
         onLayout={setLayout}
         onScreenOnly={setScreenOnly}
+        staticMode={STATIC_MODE}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
@@ -221,15 +273,29 @@ function Loaded({ manifest, saved }: { manifest: StoreManifest; saved: SavedDesi
                 screenOnly={screenOnly}
                 sceneLayouts={sceneLayouts}
                 onSceneLayout={setSceneLayout}
+                onUpload={uploadScene}
+                onStyle={setSceneStyle}
+                staticMode={STATIC_MODE}
               />
             </div>
+          ) : spec && !STATIC_MODE ? (
+            <UploadPanel
+              deviceLabel={spec.label}
+              scenes={design.scenes.map((s) => ({
+                id: s.id,
+                label: s.headline[locale] || s.id,
+              }))}
+              busy={uploading}
+              onUpload={uploadScene}
+            />
           ) : (
-            <Empty message={`No raw captures for ${device}. Run: bun src/cli.ts capture`} />
+            <Empty message={`Unknown device ${device}.`} />
           )}
         </main>
       </div>
 
       {saveError ? <Toast message={`Could not save design: ${saveError}`} /> : null}
+      {uploadError ? <Toast message={`Upload failed: ${uploadError}`} /> : null}
     </div>
   );
 }
@@ -327,6 +393,60 @@ function Empty({ message }: { message: string }) {
     <div className="grid h-full place-items-center px-10 text-center">
       <p className="max-w-md whitespace-pre-line text-[14px] leading-relaxed text-muted-foreground">
         {message}
+      </p>
+    </div>
+  );
+}
+
+/**
+ * The no-captures state: instead of a dead-end hint, screenshots are added
+ * right here. Several files fill the scenes in store order; scenes left
+ * over keep an upload button on their tile in the strip.
+ */
+function UploadPanel({
+  deviceLabel,
+  scenes,
+  busy,
+  onUpload,
+}: {
+  deviceLabel: string;
+  scenes: Array<{ id: string; label: string }>;
+  busy: boolean;
+  onUpload: (sceneId: string, file: File) => Promise<void>;
+}) {
+  const [progress, setProgress] = useState<string | null>(null);
+  const onChange = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    const list = [...files].slice(0, scenes.length);
+    for (const [i, file] of list.entries()) {
+      setProgress(`Uploading ${file.name} (${i + 1}/${list.length})…`);
+      await onUpload(scenes[i]!.id, file);
+    }
+    setProgress(null);
+  };
+  return (
+    <div className="grid max-w-md place-items-center gap-4 text-center">
+      <p className="text-[14px] leading-relaxed text-muted-foreground">
+        No raw captures for {deviceLabel} yet. Add screenshots right here — each one lands inside
+        the device frame — or run <code>goldie capture</code> against a real app.
+      </p>
+      <label className="cursor-pointer rounded-lg bg-primary px-4 py-2 text-[13px] font-medium text-primary-foreground transition-opacity hover:opacity-90">
+        {progress ?? (busy ? "Uploading…" : "Add screenshots")}
+        <input
+          type="file"
+          multiple
+          accept="image/png,image/jpeg,image/webp,image/heic,image/heif"
+          className="hidden"
+          disabled={busy}
+          onChange={(e) => {
+            const files = e.target.files;
+            e.target.value = "";
+            void onChange(files);
+          }}
+        />
+      </label>
+      <p className="text-[11px] leading-relaxed text-muted-foreground">
+        Files fill the scenes in order: {scenes.map((s) => `${s.id} (${s.label})`).join(", ")}
       </p>
     </div>
   );

@@ -38,6 +38,7 @@ export function Sidebar({
   onTemplate,
   onLayout,
   onScreenOnly,
+  staticMode,
 }: {
   manifest: StoreManifest;
   device: string;
@@ -58,6 +59,8 @@ export function Sidebar({
   onTemplate: (v: string) => void;
   onLayout: (v: string) => void;
   onScreenOnly: (v: boolean) => void;
+  /** Static deployment: no studio API, so no Export footer. */
+  staticMode?: boolean;
 }) {
   return (
     <aside className="flex w-[300px] shrink-0 flex-col overflow-hidden rounded-2xl border border-sidebar-border bg-sidebar text-sidebar-foreground">
@@ -115,16 +118,18 @@ export function Sidebar({
         />
       </div>
 
-      <footer className="shrink-0 bg-sidebar p-4">
-        <ExportPanel
-          background={background}
-          frame={frame}
-          font={fontKey(manifest.design, fontFamily)}
-          template={template}
-          layout={layout}
-          screenOnly={screenOnly}
-        />
-      </footer>
+      {staticMode ? null : (
+        <footer className="shrink-0 bg-sidebar p-4">
+          <ExportPanel
+            background={background}
+            frame={frame}
+            font={fontKey(manifest.design, fontFamily)}
+            template={template}
+            layout={layout}
+            screenOnly={screenOnly}
+          />
+        </footer>
+      )}
     </aside>
   );
 }

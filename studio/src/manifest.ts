@@ -97,8 +97,19 @@ export type StoreManifest = {
   design: Design;
 };
 
+/**
+ * The site's base path: "/" in dev and `goldie studio`, the repo subpath
+ * (e.g. "/goldie/") on a static deployment like GitHub Pages. Manifest
+ * asset urls are relative and resolve against the page, but a few places
+ * need the absolute prefix.
+ */
+export const BASE_URL = import.meta.env.BASE_URL;
+
+/** True for a static deployment (GitHub Pages): no studio API behind it. */
+export const STATIC_MODE = !!import.meta.env.VITE_GOLDIE_STATIC;
+
 export async function loadManifest(): Promise<StoreManifest> {
-  const res = await fetch("/store.json", { cache: "no-store" });
+  const res = await fetch(`${BASE_URL}store.json`, { cache: "no-store" });
   if (!res.ok) {
     throw new Error(
       "No out/store.json. Generate the assets first:  goldie all  (or  goldie manifest)",
@@ -138,9 +149,25 @@ export type SavedDesign = {
   sceneLayouts?: Record<string, string>;
 };
 
+/** Mirrors BlockStyle in src/config.ts: one copy block's styling overrides. */
+export type BlockStyle = {
+  color?: string;
+  weight?: number;
+  italic?: boolean;
+  scale?: number;
+};
+
+/** Mirrors SceneTextStyle in src/config.ts. */
+export type SceneTextStyle = {
+  headline?: BlockStyle;
+  subhead?: BlockStyle;
+};
+
 export type SceneCopy = {
   headline?: Record<string, string>;
   subhead?: Record<string, string>;
+  /** Per-block styling edited in the lightbox's text panel. */
+  style?: SceneTextStyle;
 };
 
 export async function loadDesign(): Promise<SavedDesign> {
@@ -161,4 +188,23 @@ export async function saveDesign(design: SavedDesign): Promise<void> {
     body: JSON.stringify(design),
   });
   if (!res.ok) throw new Error(`Saving goldie.design.json failed: ${await res.text()}`);
+}
+
+/**
+ * Uploads an image as the scene's raw capture for a device; the server
+ * normalizes it, regenerates store.json and streams CLI output back. The
+ * caller re-fetches the manifest afterwards, so the tile shows the upload.
+ */
+export async function uploadCapture(device: string, sceneId: string, file: File): Promise<void> {
+  const res = await fetch(
+    `/api/upload?device=${encodeURIComponent(device)}&scene=${encodeURIComponent(sceneId)}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": file.type || "application/octet-stream" },
+      body: file,
+    },
+  );
+  if (!res.ok) throw new Error((await res.text()) || `Upload failed (${res.status})`);
+  const text = await res.text();
+  if (!text.trimEnd().endsWith("[done]")) throw new Error(text.trim());
 }

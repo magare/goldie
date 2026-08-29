@@ -14,3 +14,6 @@ out/
 
 # npm build output
 dist
+
+# GitHub Pages deploy output
+dist-pages

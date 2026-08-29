@@ -55,6 +55,7 @@
     "all": "bun src/cli.ts all",
     "studio": "bun src/cli.ts manifest && cd studio && bun install --silent && bun run dev",
     "studio:build": "bun run build:studio",
+    "deploy:pages": "bun scripts/deploy-pages.ts",
     "format": "biome format --write .",
     "lint": "biome lint .",
     "check": "biome check --write .",
