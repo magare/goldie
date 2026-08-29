@@ -1,0 +1,369 @@
+{
+  "generatedAt": "2026-08-29T18:45:49.620Z",
+  "app": {
+    "name": "Goldie",
+    "subtitle": {
+      "en-US": "App Store assets, on autopilot"
+    },
+    "developer": "Software Mansion",
+    "category": "Developer Tools",
+    "rating": 4.9,
+    "ratingCount": "128 Ratings",
+    "ageRating": "4+",
+    "price": "Free",
+    "description": {
+      "en-US": "App Store screenshots and preview videos, generated straight from your app. Goldie replays your flows on a simulator, frames the captures and checks them against Apple's rules."
+    }
+  },
+  "devices": [
+    {
+      "key": "iphone-6.9",
+      "label": "6.9",
+      "simulatorName": "iPhone 17 Pro Max",
+      "screenshot": {
+        "width": 1320,
+        "height": 2868
+      },
+      "preview": {
+        "width": 886,
+        "height": 1920
+      }
+    }
+  ],
+  "locales": [
+    "en-US"
+  ],
+  "assets": {
+    "iphone-6.9": {
+      "en-US": {
+        "screenshots": [
+          {
+            "sceneId": "home",
+            "url": "screenshots/6.9/en-US/01-home-1.png",
+            "width": 1320,
+            "height": 2868,
+            "bytes": 327700
+          },
+          {
+            "sceneId": "home",
+            "url": "screenshots/6.9/en-US/02-home-2.png",
+            "width": 1320,
+            "height": 2868,
+            "bytes": 278176
+          },
+          {
+            "sceneId": "studio",
+            "url": "screenshots/6.9/en-US/03-studio.png",
+            "width": 1320,
+            "height": 2868,
+            "bytes": 1245843
+          },
+          {
+            "sceneId": "verify",
+            "url": "screenshots/6.9/en-US/04-verify.png",
+            "width": 1320,
+            "height": 2868,
+            "bytes": 2915585
+          }
+        ],
+        "preview": null
+      }
+    }
+  },
+  "design": {
+    "theme": {
+      "background": "linear-gradient(160deg, #1E293B 0%, #0F172A 100%)",
+      "headlineColor": "#FFFFFF",
+      "subheadColor": "#D9E1EA",
+      "fontFamily": "\"Lato\", system-ui, sans-serif",
+      "copyHeightRatio": 0.24,
+      "deviceWidthRatio": 0.84,
+      "layout": "classic",
+      "template": "editorial",
+      "screenOnly": false
+    },
+    "frameVariant": "17-pro-orange",
+    "frameVariants": [
+      "17-pro-silver",
+      "17-pro-blue",
+      "17-pro-orange"
+    ],
+    "customFrameUrl": null,
+    "fonts": [
+      {
+        "key": "merriweather",
+        "family": "Merriweather",
+        "fallback": "Georgia, serif",
+        "faces": [
+          {
+            "weight": 400,
+            "url": "fonts/Merriweather-400.ttf"
+          },
+          {
+            "weight": 700,
+            "url": "fonts/Merriweather-700.ttf"
+          }
+        ]
+      },
+      {
+        "key": "dm-mono",
+        "family": "DM Mono",
+        "fallback": "ui-monospace, Menlo, monospace",
+        "faces": [
+          {
+            "weight": 400,
+            "url": "fonts/DMMono-400.ttf"
+          },
+          {
+            "weight": 500,
+            "url": "fonts/DMMono-500.ttf"
+          }
+        ]
+      },
+      {
+        "key": "lato",
+        "family": "Lato",
+        "fallback": "system-ui, sans-serif",
+        "faces": [
+          {
+            "weight": 400,
+            "url": "fonts/Lato-400.ttf"
+          },
+          {
+            "weight": 700,
+            "url": "fonts/Lato-700.ttf"
+          }
+        ]
+      },
+      {
+        "key": "dm-sans",
+        "family": "DM Sans",
+        "fallback": "system-ui, sans-serif",
+        "faces": [
+          {
+            "weight": 400,
+            "url": "fonts/DMSans-400.ttf"
+          },
+          {
+            "weight": 700,
+            "url": "fonts/DMSans-700.ttf"
+          }
+        ]
+      },
+      {
+        "key": "montserrat",
+        "family": "Montserrat",
+        "fallback": "system-ui, sans-serif",
+        "faces": [
+          {
+            "weight": 400,
+            "url": "fonts/Montserrat-400.ttf"
+          },
+          {
+            "weight": 700,
+            "url": "fonts/Montserrat-700.ttf"
+          }
+        ]
+      }
+    ],
+    "layouts": [
+      {
+        "key": "classic",
+        "label": "Classic",
+        "description": "Centred copy above a centred device.",
+        "span": 1
+      },
+      {
+        "key": "copy-below",
+        "label": "Copy below",
+        "description": "Device hanging from the top edge, copy underneath.",
+        "span": 1
+      },
+      {
+        "key": "hero",
+        "label": "Hero",
+        "description": "Copy on top, a large device running off the bottom.",
+        "span": 1
+      },
+      {
+        "key": "offset",
+        "label": "Offset",
+        "description": "Left-aligned copy, device pushed to the bottom right.",
+        "span": 1
+      },
+      {
+        "key": "tilt",
+        "label": "Tilt",
+        "description": "Copy on top, device tilted and running off the bottom.",
+        "span": 1
+      },
+      {
+        "key": "tilt-right",
+        "label": "Tilt right",
+        "description": "Left-aligned copy, device tilted into the bottom right corner.",
+        "span": 1
+      },
+      {
+        "key": "duo",
+        "label": "Duo",
+        "description": "Two screens: a smaller one behind on the left, the main one in front.",
+        "span": 1
+      },
+      {
+        "key": "duo-tilt",
+        "label": "Duo tilt",
+        "description": "Two tilted screens stepping down diagonally.",
+        "span": 1
+      },
+      {
+        "key": "panorama",
+        "label": "Panorama",
+        "description": "Two tiles: copy on the left, one big tilted device across the seam.",
+        "span": 2
+      },
+      {
+        "key": "panorama-duo",
+        "label": "Panorama duo",
+        "description": "Two tiles sharing one headline, a screen on each side leaning inward.",
+        "span": 2
+      },
+      {
+        "key": "minimal",
+        "label": "Minimal",
+        "description": "No copy, just the device, large and centred.",
+        "span": 1
+      }
+    ],
+    "templates": [
+      {
+        "key": "uniform",
+        "label": "Uniform",
+        "description": "Every tile in the theme's one layout.",
+        "sequence": []
+      },
+      {
+        "key": "editorial",
+        "label": "Editorial",
+        "description": "A panorama opener, then a hero, an offset, a breather and a tilt.",
+        "sequence": [
+          "panorama",
+          "hero",
+          "offset",
+          "minimal",
+          "tilt"
+        ]
+      },
+      {
+        "key": "showcase",
+        "label": "Showcase",
+        "description": "Hero first, then tilted and paired screens, ending on a breather.",
+        "sequence": [
+          "hero",
+          "tilt",
+          "duo",
+          "tilt-right",
+          "minimal"
+        ]
+      },
+      {
+        "key": "magazine",
+        "label": "Magazine",
+        "description": "Left-aligned copy and copy-below tiles alternating with big devices.",
+        "sequence": [
+          "offset",
+          "copy-below",
+          "tilt-right",
+          "hero",
+          "minimal"
+        ]
+      },
+      {
+        "key": "storyboard",
+        "label": "Storyboard",
+        "description": "A two-screen panorama, then a copy-below, a hero and a breather.",
+        "sequence": [
+          "panorama-duo",
+          "copy-below",
+          "hero",
+          "minimal",
+          "tilt"
+        ]
+      },
+      {
+        "key": "dynamic",
+        "label": "Dynamic",
+        "description": "Everything tilted: a tilt, a tilted pair, a panorama, a breather.",
+        "sequence": [
+          "tilt",
+          "duo-tilt",
+          "panorama",
+          "minimal",
+          "tilt-right"
+        ]
+      }
+    ],
+    "template": "editorial",
+    "layout": "classic",
+    "screenOnly": false,
+    "decorations": [],
+    "scenes": [
+      {
+        "id": "studio",
+        "headline": {
+          "en-US": "Tweak everything live"
+        },
+        "subhead": {
+          "en-US": "Backgrounds, bezels, fonts and copy in the browser."
+        }
+      },
+      {
+        "id": "home",
+        "headline": {
+          "en-US": "Screenshots that build themselves"
+        },
+        "subhead": {
+          "en-US": "Replay a flow, get a store-ready frame."
+        }
+      },
+      {
+        "id": "verify",
+        "headline": {
+          "en-US": "Upload with confidence"
+        },
+        "subhead": {
+          "en-US": "Checked against Apple's size and length rules."
+        }
+      }
+    ],
+    "preview": {
+      "sceneId": "preview",
+      "segments": [
+        {
+          "id": "open"
+        },
+        {
+          "id": "act"
+        }
+      ]
+    },
+    "captures": {
+      "iphone-6.9": {
+        "screenshots": [
+          {
+            "sceneId": "home",
+            "url": "raw/iphone-6.9/home.png"
+          },
+          {
+            "sceneId": "studio",
+            "url": "raw/iphone-6.9/studio.png"
+          },
+          {
+            "sceneId": "verify",
+            "url": "raw/iphone-6.9/verify.png"
+          }
+        ],
+        "clips": null
+      }
+    }
+  }
+}

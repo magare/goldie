@@ -1,0 +1,20 @@
+{
+  "device": "iphone-6.9",
+  "udid": "uploaded",
+  "capturedAt": "2026-08-29T18:02:08.891Z",
+  "screenshots": [
+    {
+      "sceneId": "home",
+      "file": "/Users/magare/Dev/web-app-farm/goldie/out/raw/iphone-6.9/home.png"
+    },
+    {
+      "sceneId": "studio",
+      "file": "/Users/magare/Dev/web-app-farm/goldie/out/raw/iphone-6.9/studio.png"
+    },
+    {
+      "sceneId": "verify",
+      "file": "/Users/magare/Dev/web-app-farm/goldie/out/raw/iphone-6.9/verify.png"
+    }
+  ],
+  "preview": null
+}
