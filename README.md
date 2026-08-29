@@ -1,90 +1,81 @@
-# Goldie: App Store screenshot generator for coding agents (and humans)
+# goldie
 
-goldie makes App Store screenshots and app preview videos for an iOS app.
-[argent](https://github.com/software-mansion/argent) replays flows on a
-simulator; goldie frames the captures with a device bezel, background and
-headline, joins the clips into a preview video, and checks the result against
-Apple's upload rules.
+App Store screenshot and preview-video generator for iOS apps — with a live
+design studio in the browser.
 
-goldie is framework agnostic. It drives the app through the simulator, so it
-works the same for SwiftUI, UIKit, Flutter, React Native and Kotlin
-Multiplatform apps.
+**Live studio (GitHub Pages):** [https://magare.github.io/goldie/](https://magare.github.io/goldie/)
 
-## Install
+The studio renders your store page in the browser: screenshots framed in a
+device bezel, on your background, with your copy — switch templates, bezels,
+fonts, and per-tile text styling on the fly.
 
-You need macOS with iOS simulators, Node 20 or newer and ffmpeg.
+## Requirements
 
-Install the CLI:
+- macOS with Xcode and iOS simulators
+- [Bun](https://bun.sh) 1.3+ and Node 20+ (Node only for the published CLI)
+- ffmpeg (for preview videos)
 
-```
-npm i -g goldie
-```
+## Run locally
 
-Add the skill to your coding agent:
-
-```
-npx skills add kacperkapusciak/goldie            # Cursor, Codex, any agent
-
-/plugin marketplace add kacperkapusciak/goldie   # Claude Code
-/plugin install goldie@goldie
+```bash
+bun install
+bun run studio
 ```
 
-The skill works with any agent that supports the skills format.
+The studio opens at [http://localhost:4321](http://localhost:4321). It reads
+`goldie.config.ts` — copy `goldie.config.example.ts` and point its scenes at
+your app (flows recorded with [argent](https://github.com/software-mansion/argent)).
 
-## Use with a coding agent
+### Things you can do in the studio
 
-Ask from your app repo:
+- Upload screenshots straight from the dashboard — each one lands where a
+  simulator capture would, gets fitted to the device's exact store size, and
+  shows up framed in its tile
+- Edit headline/subhead text per scene and locale, with per-block styling:
+  color, weight, italic, and size (what you see is what exports)
+- Pick backgrounds, bundled fonts, templates (editorial, showcase, magazine,
+  storyboard, dynamic, or your own layout sequence) and bezels
+  (17-pro-silver/blue/orange, screen-only, or custom art)
+- Drag tiles into order, open any tile full size, and export the finished set
 
+### CLI
+
+```bash
+bun run doctor    # check tools, simulators and flows
+bun run capture   # replay flows on a simulator, record raw captures
+bun run frame     # render store-ready screenshots (6.9" 1320×2868)
+bun run preview   # join recorded clips into a preview video (886×1920 H.264)
+bun run all       # capture → frame → preview → verify
 ```
-create App Store screenshots using goldie
+
+Output lands in `out/`, per locale. Design choices made in the studio are
+saved to `goldie.design.json` and shape CLI runs too, so exports match what
+you designed.
+
+## Publish the studio to GitHub Pages
+
+```bash
+bun run deploy:pages
 ```
 
-The agent explores the app, writes the flows and config, and
-opens the studio. Follow-ups such as `use a dark background` edit the same
-files. 
+Builds the studio as a static site (no saving, uploads or exports there —
+it's a viewer), bundles it with your current design and captures, and pushes
+the `gh-pages` branch. The site is served under the repo's subpath, derived
+from the origin remote.
 
-## Use by hand
+## Development
 
-Copy `goldie.config.example.ts` to `goldie.config.ts`, point its scenes at
-argent flows in `.argent/flows`, then:
-
-```
-goldie doctor     Check tools, simulators and flows
-goldie all        Capture, frame, render the preview and verify
-goldie studio     Preview and tweak the assets in the browser
+```bash
+bun test          # unit tests
+bun run check     # biome lint + format
+bun run build     # build the published CLI + studio bundle
 ```
 
-Output lands in `out/`: 6.9" screenshots (1320 x 2868) and a 886 x 1920
-H.264 preview, per locale. Previews must run 15 to 30 seconds.
+## Credits
 
-## Design
+Forked from [kacperkapusciak/goldie](https://github.com/kacperkapusciak/goldie)
+(MIT), originally created at Software Mansion.
 
-https://github.com/user-attachments/assets/d6171a90-8fc1-437b-a574-5a8547068a3c
+## License
 
-The studio switches backgrounds, templates, bezel, fonts and per-tile copy,
-and saves to `goldie.design.json` so the CLI renders the same thing. The
-config also takes:
-
-- `frame`: `17-pro-blue`, `17-pro-silver`, `17-pro-orange`, or a custom
-  bezel image; `theme.screenOnly: true` drops it.
-- `theme.template`: `editorial`, `showcase`, `magazine`, `storyboard`,
-  `dynamic`, or your own layout sequence from `classic`, `copy-below`, `hero`,
-  `offset`, `tilt`, `tilt-right`, `duo`, `duo-tilt`, `panorama`,
-  `panorama-duo`, `minimal`.
-- `theme.fontFamily`: a CSS font stack. Merriweather, DM Mono, Lato, DM Sans
-  and Montserrat are bundled.
-- `decorations`: badges or images layered behind the device.
-
-## Remarks
-
-- Use a Release build; Debug builds paint LogBox banners into captures.
-- Flows fail when the app changes. Ask coding agent to repair them, or re-record
-  with argent.
-
-## Sponsored by Software Mansion
-
-goldie is sponsored by [Software Mansion](https://swmansion.com), the
-software agency that created [Argent](https://github.com/software-mansion/argent).
-You can [hire Software Mansion](https://swmansion.com/contact) for your next project.
-
-<a href="https://swmansion.com"><img src="assets/software-mansion-logo-positive-s-left-top@1x.png" alt="Software Mansion" width="200" /></a>
+[MIT](LICENSE)
